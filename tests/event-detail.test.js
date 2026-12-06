@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { partnerJwt } from './fixtures/partnerJwt.js'
 import { test } from 'node:test'
 import { EventsApiClient } from '../src/services/EventsApiClient.js'
 import { setToken } from '../src/auth/token.js'
@@ -32,7 +33,7 @@ const sampleEventDto = {
 }
 
 test('getEvent requests by ID with authorization header and returns full event detail', async (context) => {
-  const token = 'mock:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+  const token = partnerJwt()
   setToken(token)
 
   context.mock.method(globalThis, 'fetch', async (url, options) => {

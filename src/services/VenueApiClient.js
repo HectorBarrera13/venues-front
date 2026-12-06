@@ -1,4 +1,5 @@
 import { getVenueToken } from '../auth/token.js'
+import { rejectSessionOnUnauthorized } from '../auth/session.js'
 
 // A 400 names the field it rejected; these are the words it may use in that
 // name or in its message, so a validation error can land next to its input
@@ -238,6 +239,7 @@ class VenueApiClient {
     const payload = await response.json().catch(() => null)
 
     if (!response.ok) {
+      rejectSessionOnUnauthorized(response, token, getVenueToken, signal)
       const message = payload?.error || 'No pudimos cargar tus recintos en este momento.'
       throw new ApiClientError(message, response.status)
     }
@@ -271,6 +273,7 @@ class VenueApiClient {
     }
     const payload = await response.json().catch(() => null)
     if (!response.ok) {
+      rejectSessionOnUnauthorized(response, token, getVenueToken, signal)
       throw new ApiClientError(payload?.error || 'No pudimos cargar el recinto.', response.status)
     }
     return payload
@@ -300,6 +303,7 @@ class VenueApiClient {
     }
     const payload = await response.json().catch(() => null)
     if (!response.ok) {
+      rejectSessionOnUnauthorized(response, token, getVenueToken, signal)
       throw new ApiClientError(payload?.error || 'No pudimos cargar el mapa.', response.status)
     }
     return payload
@@ -336,6 +340,7 @@ class VenueApiClient {
     }
     const body = await response.json().catch(() => null)
     if (!response.ok) {
+      rejectSessionOnUnauthorized(response, token, getVenueToken, signal)
       const message = body?.error || 'No pudimos guardar el mapa.'
       throw new ApiClientError(message, response.status, null, { details: body ?? undefined })
     }
@@ -399,6 +404,7 @@ class VenueApiClient {
     const payload = await response.json().catch(() => null)
 
     if (!response.ok) {
+      rejectSessionOnUnauthorized(response, token, getVenueToken, signal)
       const message = payload?.error || 'No pudimos realizar la búsqueda.'
       throw new ApiClientError(message, response.status)
     }
@@ -433,6 +439,7 @@ class VenueApiClient {
     const payload = await response.json().catch(() => null)
 
     if (!response.ok) {
+      rejectSessionOnUnauthorized(response, token, getVenueToken, signal)
       if (response.status === 409) {
         // Not a field error: the place itself is already registered.
         throw new ApiClientError(

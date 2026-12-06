@@ -8,7 +8,7 @@ Verified on 2026-11-25 against running instances of `HectorBarrera13/venues` (`v
 |---|---|---|---|
 | **Venue Service** (`HectorBarrera13/venues`) | `http://localhost:3001` | MongoDB 7.0 (`venues-mongo:27017`, replica set `rs0`) | `PORT=3001`, `DATABASE_URL="mongodb://127.0.0.1:27017/venue_db?replicaSet=rs0&directConnection=true"`, `JWT_SECRET="<shared-hs256-secret>"` |
 | **Events Service** (`dsaster-event-management`) | `http://localhost:3000` | PostgreSQL 15 (`event-db:5432`) | `SERVER_ADDR=0.0.0.0:3000`, `DATABASE_URL=postgres://usuario:password@host.docker.internal:5432/event_store`, `MOCK_AUTH=true`, `MOCK_VENUE_SERVICE=false`, `VENUE_SERVICE_URL=http://host.docker.internal:3001`, `VENUE_SERVICE_TOKEN=<organizer-or-owner-hs256-jwt>` |
-| **Backstage Frontend** (`venues-front`) | `http://localhost:5173` | — (proxies `/events-api/*` to `http://localhost:3000/*`) | `VITE_API_BASE_URL="http://localhost:3001"`, `VITE_EVENTS_API_BASE_URL=""`, `VITE_USE_MOCK="false"`, `VITE_DEV_TOKEN="<venue-owner-hs256-jwt>"` |
+| **Backstage Frontend** (`venues-front`) | `http://localhost:5173` | — (proxies `/events-api/*` to `http://localhost:3000/*`) | `VITE_API_BASE_URL="http://localhost:3001"`, `VITE_EVENTS_API_BASE_URL=""`, `VITE_AUTH_MODE="mock"`, `VITE_USE_MOCK="false"`, `VITE_DEV_TOKEN="<venue-owner-hs256-jwt>"` |
 
 ---
 
@@ -104,4 +104,4 @@ MOCK_AUTH=true MOCK_VENUE_SERVICE=false VENUE_SERVICE_URL=http://localhost:3001 
 ## Remaining Limitations & Manual UI Note
 
 - Automated Chrome DevTools browser driving (`chrome_devtools` MCP) could not attach to local Chrome due to macOS `EPERM` on `~/Library/Application Support/Google/Chrome/DevToolsActivePort`. Frontend UI behavior, state preservation, date timezone handling, and role guards remain verified by the 206 automated Node/MSW/SSR tests (`npm test`), and the live Vite proxy (`/events-api`) + CORS layer (`localhost:5173` -> `localhost:3001` / `localhost:3000`) was verified over HTTP.
-- Partners in `dsaster-event-management` still authenticate with `MOCK_AUTH=true` (`Bearer mock:<uuid>`) because live Ninjava Auth Service integration is deferred; `VENUE_SERVICE_TOKEN` supplies the HS256 JWT required by `venue-service`.
+- This verification run used `MOCK_AUTH=true` in Events and `VITE_AUTH_MODE=mock` in Backstage. For real partner login, follow the [Ninjava setup](../README.md#partner-registration-and-login) and run Events with `MOCK_AUTH=false`. `VENUE_SERVICE_TOKEN` still configures requests made by Events to Venue.

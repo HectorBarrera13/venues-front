@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getSessionRedirect } from '../src/auth/redirects.js'
 import { authenticateMockPartner, getMockSession } from '../src/auth/mockAuth.js'
-import { getSession, goToSignIn } from '../src/auth/session.js'
+import { getSession, goToSignIn, rejectSessionOnUnauthorized } from '../src/auth/session.js'
 import { getSessionSnapshot, subscribeToSession } from '../src/auth/sessionStore.js'
 import { getToken, persistToken, setToken } from '../src/auth/token.js'
 import { TOKEN_STORAGE_KEY } from '../src/auth/constants.js'
+import { partnerJwt } from './fixtures/partnerJwt.js'
 
 const storage = new Map()
 const history = []
@@ -61,10 +62,22 @@ test('server-rejected sessions are cleared and history is replaced only once', (
   assert.equal(notifications, 1)
 })
 
+test('a stale 401 cannot clear a newer session', () => {
+  const previous = partnerJwt()
+  const current = partnerJwt('VENUE_OWNER')
+  persistToken(current)
+  const rejected = { status: 401 }
+  rejectSessionOnUnauthorized(rejected, previous, getToken)
+  assert.equal(getToken(), current)
+  rejectSessionOnUnauthorized(rejected, current, getToken)
+  assert.equal(getToken(), null)
+  assert.equal(storage.has(TOKEN_STORAGE_KEY), false)
+})
+
 test('an active JWT session notifies subscribers at expiration', (context) => {
   context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 })
   const claims = { sub: 'owner', role: 'VENUE_OWNER', exp: (Date.now() + 40) / 1000 }
-  setToken(`header.${btoa(JSON.stringify(claims))}.signature`)
+  persistToken(`header.${btoa(JSON.stringify(claims))}.signature`)
   const before = getSessionSnapshot()
   assert.ok(before)
   assert.equal(getSessionSnapshot(), before)
@@ -77,6 +90,7 @@ test('an active JWT session notifies subscribers at expiration', (context) => {
     context.mock.timers.tick(1)
     assert.equal(notifications, 1)
     assert.equal(getSessionSnapshot(), null)
+    assert.equal(storage.has(TOKEN_STORAGE_KEY), false)
     assert.equal(getSessionRedirect('/venues/register', getSessionSnapshot()), '/login')
   } finally {
     unsubscribe()

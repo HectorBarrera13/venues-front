@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { transformWithOxc } from 'vite'
-import { authenticateMockPartner } from '../src/auth/mockAuth.js'
+import { partnerJwt } from './fixtures/partnerJwt.js'
 import { persistToken } from '../src/auth/token.js'
 
 // Compile the actual JSX components using the project's existing Vite compiler.
@@ -93,15 +93,17 @@ test('registration UI has username, passwords and invitation without a role sele
   assert.match(login, /name="username"/)
   assert.doesNotMatch(login, /type="email"/)
   assert.match(login, /href="\/register"/)
+  assert.doesNotMatch(login, /Cuentas de demostración/)
+  assert.doesNotMatch(html, /Invitaciones de demostración/)
 })
 
 test('header follows the active role and hides owner actions from organizers', () => {
-  persistToken(authenticateMockPartner('organizer@example.com', 'Backstage123!'))
+  persistToken(partnerJwt())
   const organizerHeader = render(Header, { isRegisterRoute: false })
   assert.match(organizerHeader, /Mis eventos/)
   assert.match(organizerHeader, /Registrar evento/)
   assert.doesNotMatch(organizerHeader, /Registrar recinto|Mis recintos/)
-  persistToken(authenticateMockPartner('owner@example.com', 'Backstage123!'))
+  persistToken(partnerJwt('VENUE_OWNER'))
   const ownerHeader = render(Header, { isRegisterRoute: false })
   assert.match(ownerHeader, /Mis recintos/)
   assert.match(ownerHeader, /Registrar recinto/)
@@ -134,10 +136,10 @@ test('event form shows the complete supplied venue catalogue and handles unavail
 
 test('actual venue cards show mutation controls only to their current owner', () => {
   const venue = { name: 'Arena', ownerId: '22222222-2222-2222-2222-222222222222' }
-  persistToken(authenticateMockPartner('owner@example.com', 'Backstage123!'))
+  persistToken(partnerJwt('VENUE_OWNER', venue.ownerId))
   assert.match(render(VenueCard, { venue }), /Dibujar mapa de Arena/)
   assert.doesNotMatch(render(VenueCard, { venue: { ...venue, ownerId: 'another-owner' } }), /Dibujar mapa de Arena|Editar mapa de Arena/)
-  persistToken(authenticateMockPartner('organizer@example.com', 'Backstage123!'))
+  persistToken(partnerJwt())
   assert.doesNotMatch(render(VenueCard, { venue }), /Dibujar mapa de Arena|Editar mapa de Arena/)
   persistToken(null)
   assert.doesNotMatch(render(VenueCard, { venue }), /Dibujar mapa de Arena|Editar mapa de Arena/)

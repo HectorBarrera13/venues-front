@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { partnerJwt } from './fixtures/partnerJwt.js'
 import { test } from 'node:test'
 import process from 'node:process'
 import { createEventPayload, EventValidationError, parseEventDate } from '../src/services/eventRegistration.js'
@@ -34,7 +35,7 @@ test('required text, impossible/past dates and venues outside the catalogue are 
 })
 
 test('Events POST uses its own URL, bearer credential and allowed request fields', async (context) => {
-  const token = 'mock:11111111-1111-1111-1111-111111111111'
+  const token = partnerJwt()
   setToken(token)
   const payload = createEventPayload(form, venues)
   const confirmation = { id: 'event-id', ...payload, status: 'Scheduled' }

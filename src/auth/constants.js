@@ -18,8 +18,9 @@ export const CLAIMS = Object.freeze({
   EMAIL: 'email',
 })
 
-/** Token persisted by the frontend mock login. */
-export const TOKEN_STORAGE_KEY = 'ds-aster.access-token'
+/** Separate live sessions from credentials saved by the demo. */
+export const TOKEN_STORAGE_KEY = 'ds-aster.auth-access-token'
+export const DEMO_TOKEN_STORAGE_KEY = 'ds-aster.access-token'
 
 /** Entry point for partners without a session. */
 export const SIGN_IN_PATH = '/login'

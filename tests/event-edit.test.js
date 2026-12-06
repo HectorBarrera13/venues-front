@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { partnerJwt } from './fixtures/partnerJwt.js'
 import { test } from 'node:test'
 import process from 'node:process'
 import { EventsApiClient } from '../src/services/EventsApiClient.js'
@@ -21,7 +22,7 @@ const sampleForm = {
 }
 
 test('updateEvent sends PATCH with bearer token and serialized payload', async (context) => {
-  const token = 'mock:organizer-token'
+  const token = partnerJwt()
   setToken(token)
 
   const payload = createEventPayload(sampleForm, venues)
