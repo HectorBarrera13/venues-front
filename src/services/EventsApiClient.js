@@ -1,4 +1,5 @@
 import { getEventsToken } from '../auth/token.js'
+import { rejectSessionOnUnauthorized } from '../auth/session.js'
 
 export class EventApiError extends Error {
   constructor(message, status) {
@@ -34,7 +35,10 @@ export class EventsApiClient {
       throw new Error('No fue posible conectar con Events.', { cause: error })
     }
     const payload = await response.json().catch(() => null)
-    if (!response.ok) throw new EventApiError(typeof payload?.error === 'string' ? payload.error : 'No pudimos cargar tus eventos.', response.status)
+    if (!response.ok) {
+      rejectSessionOnUnauthorized(response, token, getEventsToken, signal)
+      throw new EventApiError(typeof payload?.error === 'string' ? payload.error : 'No pudimos cargar tus eventos.', response.status)
+    }
     if (!Array.isArray(payload?.items)
       || !['page', 'per_page', 'total_items', 'total_pages'].every((field) => Number.isSafeInteger(payload[field]))
       || payload.page < 1 || payload.per_page < 1 || payload.per_page > 100 || payload.total_items < 0 || payload.total_pages < 0
@@ -47,11 +51,12 @@ export class EventsApiClient {
   }
 
   async createEvent(data, { signal } = {}) {
+    const token = getEventsToken()
     let response
     try {
       response = await fetch(`${this.baseUrl}/api/v1/events`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${getEventsToken()}` },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ name: data.name, artist: data.artist, date: data.date, venue_id: data.venue_id }),
         signal,
       })
@@ -61,6 +66,7 @@ export class EventsApiClient {
     }
     const payload = await response.json().catch(() => null)
     if (!response.ok) {
+      rejectSessionOnUnauthorized(response, token, getEventsToken, signal)
       const fallback = {
         400: 'Revisa el nombre, artista y fecha del evento.',
         401: 'Tu sesión no es válida. Inicia sesión de nuevo.',
@@ -95,6 +101,7 @@ export class EventsApiClient {
     }
     const payload = await response.json().catch(() => null)
     if (!response.ok) {
+      rejectSessionOnUnauthorized(response, token, getEventsToken, signal)
       const fallback = {
         400: 'Identificador de evento inválido.',
         404: 'Evento no encontrado.',
@@ -111,6 +118,7 @@ export class EventsApiClient {
     if (typeof id !== 'string' || !id.trim()) {
       throw new EventApiError('Identificador de evento inválido.', 400)
     }
+    const token = getEventsToken()
     let response
     try {
       response = await fetch(`${this.baseUrl}/api/v1/events/${encodeURIComponent(id.trim())}`, {
@@ -118,7 +126,7 @@ export class EventsApiClient {
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
-          Authorization: `Bearer ${getEventsToken()}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           name: data.name,
@@ -134,6 +142,7 @@ export class EventsApiClient {
     }
     const payload = await response.json().catch(() => null)
     if (!response.ok) {
+      rejectSessionOnUnauthorized(response, token, getEventsToken, signal)
       const fallback = {
         400: 'Revisa el nombre, artista y fecha del evento.',
         401: 'Tu sesión no es válida. Inicia sesión de nuevo.',

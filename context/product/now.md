@@ -10,12 +10,14 @@ The supplied product requirements are preserved here:
 
 Both source documents are marked Draft, version 1.0. Their contents are product requirements; implementation status is recorded below. They narrow the broader long-term scope in `context/CONTEXT.md` and `context/architechture/arch.md`.
 
-**Current user decisions:** Events and Venues share this frontend. Authentication is mocked for this integration stage. The PRDs describe JWT-based partner access; that production integration is deferred rather than considered implemented.
+**Current user decisions:** Events and Venues share this frontend. Backstage uses
+Ninjava for partner registration and login. The demo remains available in Vite
+development mode. When the access token expires, Backstage returns to login.
 
 **Current implementation scope:** Events supports create, read, and update (CRU);
-deletion is excluded. Frontend login is mocked, with organizers routed to Events
-and venue owners routed to the existing Venue screen. Auth Service integration
-and Venue backend changes are outside this work.
+deletion is excluded. Organizers land in Events and venue owners land on the
+existing Venue screen. Registration signs in through Ninjava after creating the
+account. Token renewal and backend service changes are outside this work.
 
 **T-098:** `/login` now provides fixed mock accounts and persistent sessions,
 role-based landing destinations, and sign-out.
@@ -105,7 +107,7 @@ Reviewed Events backend: `dsaster-event-management` (`feat_T-149_event_update_pa
 - Registration and updates attribute or enforce `organizer_id` strictly from `Bearer mock:<partner-uuid>` and reject non-organizers/non-owners (`403`); there is no request-body identity fallback.
 - Real venue validation works with `MOCK_VENUE_SERVICE=false`, `VENUE_SERVICE_URL`, and `VENUE_SERVICE_TOKEN` against `GET /venues/{id}`. Note that `GET /venues` exposes only venues with `latestMapVersion >= 1`.
 - Name search and synchronization to Search are not implemented in the inspected Events code.
-- Production Auth integration (`MOCK_AUTH=false` with Ninjava HS256 JWT) remains deferred; Venue calls use `VITE_DEV_TOKEN` HS256 JWTs independently of Events mock credentials.
+- Live Backstage sessions use the Ninjava HS256 JWT for Venues and Events. Deploy Events with `MOCK_AUTH=false`. The previous `VITE_DEV_TOKEN` compatibility path remains available in frontend demo mode.
 
 ## Explicitly excluded
 

@@ -9,6 +9,9 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      '/auth': {
+        target: 'http://localhost:4000',
+      },
       '/events-api': {
         target: 'http://localhost:3000',
         rewrite: (path) => path.replace(/^\/events-api/, ''),

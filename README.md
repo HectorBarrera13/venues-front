@@ -28,10 +28,28 @@ The Venues domain is maintained by **Team SubAgentes** and the Events domain by 
 
 ---
 
-The current MVP uses mocked authentication. See [context/product/now.md](context/product/now.md) for requirements and exclusions. Existing venue edit/delete actions affect local state only.
+Backstage uses Ninjava Auth by default. See [context/product/now.md](context/product/now.md) for requirements and exclusions. Existing venue edit/delete actions affect local state only.
+
+### Partner registration and login
+
+Start Ninjava on port 4000 and run `npm run dev`. Vite proxies `/auth` to
+`http://localhost:4000`. In a deployment, route `/auth` to Ninjava on the same origin
+or set `VITE_AUTH_API_BASE_URL` to the origin or gateway prefix before `/auth`.
+A separate origin must allow Backstage through CORS.
+
+Open `/register` with a staff-issued invitation. Ninjava assigns the role and
+creates the account. Backstage then signs in once. If that sign-in fails, the
+registration confirmation links to `/login`. On sign-in, Backstage saves only
+the access token. Owners land at `/` and organizers at `/events`. The JWT is
+sent to both protected APIs. Expiry, sign-out and an API `401` end the session.
+
+Venues and Events must accept the HS256 JWT signed by Ninjava. Keep the signing
+secret in the backend environment. Run Events with `MOCK_AUTH=false` for the live flow.
 
 ### Mock partner sign-in (T-098)
 
+Set `VITE_AUTH_MODE=mock` in `.env` and restart Vite. This option applies to the
+development server and keeps demo sessions separate from Ninjava sessions.
 Open `/login`. Use `organizer@example.com` or `owner@example.com`, with password
 `Backstage123!` for either account. The account determines the role; there is no
 role selector. Organizers land on `/events` (a placeholder until Events integration)
@@ -63,7 +81,7 @@ screens remain available but Venue calls omit Authorization; no JWT is fabricate
 The frontend only decodes claims for selection and display. Venue is responsible
 for checking the supplied token; live backend acceptance remains unverified.
 
-### Invitation registration (T-095)
+### Demo invitation registration (T-095)
 
 Choose **Registrarme con invitación** on login, or open `/register`. Enter a
 username, password (at least eight characters), confirmation, and invitation code.
@@ -196,7 +214,9 @@ cp .env.example .env
 |---|---|---|
 | `VITE_API_BASE_URL` | Base URL for the venue-service API or gateway | `/api` |
 | `VITE_EVENTS_API_BASE_URL` | Events service origin (without `/api/v1/events`) | `/events-api` |
-| `VITE_DEV_TOKEN` | Existing Venue/Auth JWT for the development credential workflow | Empty |
+| `VITE_AUTH_API_BASE_URL` | Auth origin or gateway prefix before `/auth` | Same origin |
+| `VITE_AUTH_MODE` | Set to `mock` to enable demo auth on the Vite development server | Ninjava |
+| `VITE_DEV_TOKEN` | Optional Venue JWT used by demo auth | Empty |
 | `VITE_USE_MOCK` | `true` serves the venue-service contract from the in-browser mock (VEN-005) | Empty (off) |
 
 `VITE_API_BASE_URL` configures the existing Venue client. Events uses a separate
@@ -211,6 +231,7 @@ The Venue API can be served by a deterministic in-browser mock built with
 ```bash
 cp .env.example .env
 # in .env:
+#   VITE_AUTH_MODE = mock
 #   VITE_USE_MOCK = true
 #   VITE_DEV_TOKEN = eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIyMjIyMjIyMi0yMjIyLTIyMjItMjIyMi0yMjIyMjIyMjIyMjIiLCJyb2xlIjoiVkVOVUVfT1dORVIiLCJuYW1lIjoiUHJvcGlldGFyaW8gZGVtbyJ9.mock
 npm run dev

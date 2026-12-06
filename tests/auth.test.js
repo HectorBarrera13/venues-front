@@ -5,6 +5,7 @@ import { authenticateMockPartner, getMockSession, getPartnerHome } from '../src/
 import { getSession } from '../src/auth/session.js'
 import { getToken, persistToken, setToken, subscribeToToken } from '../src/auth/token.js'
 import { TOKEN_STORAGE_KEY } from '../src/auth/constants.js'
+import { partnerJwt } from './fixtures/partnerJwt.js'
 
 const storage = new Map()
 global.window = {
@@ -34,7 +35,7 @@ test('unknown credentials and unknown mock identities cannot establish a session
 })
 
 test('persisted sign-in survives reload and sign-out clears all token sources', async () => {
-  const token = authenticateMockPartner('organizer@example.com', 'Backstage123!')
+  const token = partnerJwt()
   let notifications = 0
   const unsubscribe = subscribeToToken(() => { notifications += 1 })
   persistToken(token)
@@ -72,7 +73,7 @@ test('blocked browser storage still permits in-memory sign-in and sign-out', () 
     removeItem() { throw new Error('blocked') },
   }
   try {
-    persistToken(authenticateMockPartner('owner@example.com', 'Backstage123!'))
+    persistToken(partnerJwt('VENUE_OWNER'))
     assert.equal(getSession().role, 'VENUE_OWNER')
     persistToken(null)
     assert.equal(getSession(), null)

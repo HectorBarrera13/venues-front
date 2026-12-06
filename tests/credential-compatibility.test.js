@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import {
   createTokenStore, getEventsToken, getVenueToken, persistToken, SIGNED_OUT_STORAGE_KEY,
 } from '../src/auth/token.js'
-import { TOKEN_STORAGE_KEY } from '../src/auth/constants.js'
+import { DEMO_TOKEN_STORAGE_KEY, TOKEN_STORAGE_KEY } from '../src/auth/constants.js'
 import { isVenueCredential, selectOwnerLoginToken } from '../src/auth/venueCredential.js'
 import { getSession } from '../src/auth/session.js'
 import { VenueApiClient } from '../src/services/VenueApiClient.js'
@@ -30,10 +30,10 @@ function freshStorage() {
 
 test('restores legacy development JWT fallback and source precedence', () => {
   const storage = freshStorage()
-  const store = createTokenStore(() => venueJwt)
+  const store = createTokenStore({ demo: true, readDevToken: () => venueJwt })
   assert.equal(store.getToken(), venueJwt)
   const storedJwt = jwt('stored-owner')
-  storage.set(TOKEN_STORAGE_KEY, storedJwt)
+  storage.set(DEMO_TOKEN_STORAGE_KEY, storedJwt)
   assert.equal(store.getToken(), storedJwt)
   store.setToken(organizerMock)
   assert.equal(store.getToken(), organizerMock)
@@ -42,24 +42,24 @@ test('restores legacy development JWT fallback and source precedence', () => {
 
 test('switching from a stored JWT to an organizer mock preserves the original Venue credential', () => {
   const storage = freshStorage()
-  storage.set(TOKEN_STORAGE_KEY, venueJwt)
-  const store = createTokenStore()
+  storage.set(DEMO_TOKEN_STORAGE_KEY, venueJwt)
+  const store = createTokenStore({ demo: true })
   store.persistToken(organizerMock)
   assert.equal(store.getToken(), organizerMock)
   assert.equal(store.getVenueToken(), venueJwt)
-  const reloaded = createTokenStore()
+  const reloaded = createTokenStore({ demo: true })
   assert.equal(reloaded.getToken(), organizerMock)
   assert.equal(reloaded.getVenueToken(), venueJwt)
 })
 
 test('sign-out suppresses development fallback across reload until explicit login', () => {
   const storage = freshStorage()
-  const store = createTokenStore(() => venueJwt)
+  const store = createTokenStore({ demo: true, readDevToken: () => venueJwt })
   store.persistToken(null)
   assert.equal(store.getToken(), null)
   assert.equal(store.getVenueToken(), null)
   assert.equal(storage.get(SIGNED_OUT_STORAGE_KEY), '1')
-  const reloaded = createTokenStore(() => venueJwt)
+  const reloaded = createTokenStore({ demo: true, readDevToken: () => venueJwt })
   assert.equal(reloaded.getToken(), null)
   assert.equal(reloaded.getVenueToken(), null)
   const selected = selectOwnerLoginToken(ownerMock, reloaded.getConfiguredVenueToken())
@@ -83,18 +83,17 @@ test('owner login preserves JWT identity; configured owner JWT never replaces or
 test('Venue never uses mock credentials, malformed JWTs, or expired JWTs', () => {
   freshStorage()
   for (const token of [ownerMock, organizerMock, 'invalid', jwt('expired', 'VENUE_OWNER', 1)]) {
-    const store = createTokenStore(() => token)
+    const store = createTokenStore({ demo: true, readDevToken: () => token })
     assert.equal(store.getVenueToken(), null)
     assert.equal(isVenueCredential(token), false)
   }
 })
 
-test('actual Venue and Events clients send separate credentials and preserve request contracts', async (context) => {
+test('live Venue and Events clients use the session JWT and preserve request contracts', async (context) => {
   freshStorage()
   persistToken(venueJwt)
-  persistToken(organizerMock)
   assert.equal(getVenueToken(), venueJwt)
-  assert.equal(getEventsToken(), organizerMock)
+  assert.equal(getEventsToken(), venueJwt)
   const requests = []
   context.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push({ url, options })
@@ -110,20 +109,28 @@ test('actual Venue and Events clients send separate credentials and preserve req
   await venues.createVenue({
     name: ' Arena ', description: ' Description ', address: ' Street 1 ', city: ' City ', country: 'mx', lat: 19.4, lng: -99.1,
   })
+  const organizerJwt = jwt('organizer', 'ORGANIZER')
+  persistToken(organizerJwt)
   await new EventsApiClient('http://events.example').createEvent({ name: 'Concert', artist: 'Artist', date: '2099-12-01T20:00:00Z', venue_id: 'venue' })
+  await venues.getVenues()
   assert.equal(requests[0].url, 'http://venue.example/venues?page=1&limit=100')
   assert.equal(requests[0].options.headers.Authorization, `Bearer ${venueJwt}`)
   assert.equal(requests[1].options.headers.Authorization, `Bearer ${venueJwt}`)
   assert.deepEqual(JSON.parse(requests[1].options.body), {
     name: 'Arena', description: 'Description', address: 'Street 1', city: 'City', country: 'MX', location: { lat: 19.4, lng: -99.1 },
   })
-  assert.equal(requests[2].options.headers.Authorization, `Bearer ${organizerMock}`)
+  assert.equal(requests[2].options.headers.Authorization, `Bearer ${organizerJwt}`)
+  assert.equal(requests[3].options.headers.Authorization, `Bearer ${organizerJwt}`)
   persistToken(null)
 })
 
-test('without a supplied JWT, mock owner login sends no credential to Venue', async (context) => {
-  freshStorage()
-  persistToken(ownerMock)
+test('live mode ignores demo credentials and the development fallback', async (context) => {
+  const storage = freshStorage()
+  storage.set(DEMO_TOKEN_STORAGE_KEY, ownerMock)
+  assert.equal(createTokenStore({ readDevToken: () => venueJwt }).getToken(), null)
+  storage.set(TOKEN_STORAGE_KEY, venueJwt)
+  assert.equal(createTokenStore({ demo: true }).getToken(), ownerMock)
+  storage.delete(TOKEN_STORAGE_KEY)
   context.mock.method(globalThis, 'fetch', async (_url, options) => {
     assert.equal(Object.hasOwn(options.headers, 'Authorization'), false)
     return Response.json({ data: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 0 } })

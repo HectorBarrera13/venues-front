@@ -9,21 +9,22 @@ The shared frontend integrates with `venue-service` and `dsaster-event-managemen
 - OpenAPI Specification: Maintained in the `venue-service` repository and published as `openapi.yml` with backend releases.
 
 - Events Specification: `openapi.yml` in [dsaster-event-management](https://github.com/hjanssena/dsaster-event-management), generated with `cargo run --bin generate_openapi`. Contracts below were inspected on local `testing` at `10fba4d`, including its OpenAPI working-tree updates.
-- Authentication is mocked for this stage; production JWT integration is deferred.
+- Backstage uses the Ninjava access token by default. Demo auth is available on the Vite development server with `VITE_AUTH_MODE=mock`.
 
 ---
 
 ## Endpoints
 
-### Partner access (frontend mock; future Ninjava integration)
+### Partner access (Ninjava)
 
 The user-supplied Ninjava document specifies `POST /auth/register` with
 `{ username, password, invitationCode }`, returning `{ id, username, role }` on
 `201`. Role derives from the invitation; duplicate usernames return `409`, and
 invalid/used invitation codes return `400`. Passwords require at least eight
 characters. `POST /auth/login` takes `{ username, password }` and returns
-`{ accessToken, tokenType, expiresIn }`. These endpoints are documented here for
-alignment; the frontend currently uses its mock adapter rather than calling them.
+`{ accessToken, tokenType, expiresIn }`. Backstage calls login after successful
+registration and saves the access token. When it expires, the browser returns to
+`/login` for a new sign-in.
 See [the contract reference](../context/product/mvp-03-partner-access.md).
 
 ### 1. List & Search Venues
@@ -127,7 +128,7 @@ Registers a new physical venue under the authenticated partner (`latestMapVersio
 
 - Method: `POST`
 - Path: `/api/v1/events` (runtime alias: `/events`)
-- Headers: `Content-Type: application/json`, `Accept: application/json`, `Authorization: Bearer mock:<partner-uuid>` for the current Events mock verifier.
+- Headers: `Content-Type: application/json`, `Accept: application/json`, `Authorization: Bearer <accessToken>`. The Events development verifier accepts `mock:<partner-uuid>` in demo mode.
 
 #### Request Body
 
@@ -183,7 +184,7 @@ Details include metadata and arrays of `schedules`, `pricing_tiers`, `sales`, an
 
 - Method: `PATCH`
 - Path: `/api/v1/events/{id}` (runtime alias: `/events/{id}`)
-- Headers: `Content-Type: application/json`, `Accept: application/json`, `Authorization: Bearer mock:<organizer-uuid>`
+- Headers: `Content-Type: application/json`, `Accept: application/json`, `Authorization: Bearer <accessToken>` (`mock:<organizer-uuid>` in demo mode).
 - Body: Optional subset of `name`, `artist`, `date` (future RFC 3339 timestamp), `schedule_id` (required only when the event has multiple schedules), and `venue_id` (`venueId` alias accepted). Server-owned fields (`id`, `organizer_id`, `status`, `created_at`, `updated_at`, `version`, `published_at`) and unknown fields return `400`.
 - Responses:
   - `200 OK`: Updated `EventResponseDto` persisted atomically with refreshed `updated_at`.

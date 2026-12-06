@@ -1,4 +1,5 @@
-import { TOKEN_STORAGE_KEY } from './constants.js'
+import { DEMO_TOKEN_STORAGE_KEY, TOKEN_STORAGE_KEY } from './constants.js'
+import { isDemoAuth } from './config.js'
 import { isVenueCredential } from './venueCredential.js'
 
 export const VENUE_TOKEN_STORAGE_KEY = 'ds-aster.venue-access-token'
@@ -7,7 +8,8 @@ export const SIGNED_OUT_STORAGE_KEY = 'ds-aster.signed-out'
 const normalize = (token) => typeof token === 'string' && token.trim() ? token.trim() : null
 
 // A factory keeps storage/development sources explicit and independently testable.
-export function createTokenStore(readDevToken = () => import.meta.env?.VITE_DEV_TOKEN) {
+export function createTokenStore({ demo = false, readDevToken = () => import.meta.env?.VITE_DEV_TOKEN } = {}) {
+  const storageKey = demo ? DEMO_TOKEN_STORAGE_KEY : TOKEN_STORAGE_KEY
   let tokenInMemory
   let venueTokenInMemory
   const listeners = new Set()
@@ -25,8 +27,10 @@ export function createTokenStore(readDevToken = () => import.meta.env?.VITE_DEV_
 
   function getToken() {
     if (tokenInMemory !== undefined) return tokenInMemory
+    const storedToken = normalize(read(storageKey))
+    if (!demo) return storedToken
     if (read(SIGNED_OUT_STORAGE_KEY) === '1') return null
-    return normalize(read(TOKEN_STORAGE_KEY)) ?? normalize(readDevToken())
+    return storedToken ?? normalize(readDevToken())
   }
 
   function setToken(token) {
@@ -38,7 +42,9 @@ export function createTokenStore(readDevToken = () => import.meta.env?.VITE_DEV_
 
   // Used only during an explicit login, including after a persisted sign-out.
   function getConfiguredVenueToken() {
-    return [getToken(), venueTokenInMemory, read(VENUE_TOKEN_STORAGE_KEY), normalize(readDevToken())]
+    const token = getToken()
+    if (!demo) return isVenueCredential(token) ? token : null
+    return [token, venueTokenInMemory, read(VENUE_TOKEN_STORAGE_KEY), normalize(readDevToken())]
       .find(isVenueCredential) ?? null
   }
 
@@ -49,6 +55,11 @@ export function createTokenStore(readDevToken = () => import.meta.env?.VITE_DEV_
 
   function persistToken(token) {
     const nextToken = normalize(token)
+    if (!demo) {
+      write(storageKey, nextToken)
+      setToken(nextToken)
+      return
+    }
     const currentVenue = getConfiguredVenueToken()
     if (nextToken) {
       const venueToken = isVenueCredential(nextToken) ? nextToken : currentVenue
@@ -60,7 +71,7 @@ export function createTokenStore(readDevToken = () => import.meta.env?.VITE_DEV_
       write(VENUE_TOKEN_STORAGE_KEY, null)
       write(SIGNED_OUT_STORAGE_KEY, '1')
     }
-    write(TOKEN_STORAGE_KEY, nextToken)
+    write(storageKey, nextToken)
     setToken(nextToken)
   }
 
@@ -72,7 +83,7 @@ export function createTokenStore(readDevToken = () => import.meta.env?.VITE_DEV_
   return { getToken, setToken, persistToken, subscribeToToken, getVenueToken, getConfiguredVenueToken }
 }
 
-const store = createTokenStore()
+const store = createTokenStore({ demo: isDemoAuth })
 export const { getToken, setToken, persistToken, subscribeToToken, getVenueToken, getConfiguredVenueToken } = store
-// Events uses the active credential, never substitutes a configured Venue JWT.
-export const getEventsToken = getToken
+// Demo Events expects the organizer fixture, while live clients share the JWT.
+export const getEventsToken = isDemoAuth ? getToken : getVenueToken

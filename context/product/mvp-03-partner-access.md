@@ -15,7 +15,7 @@ of the Auth backend or a replacement for its OpenAPI definition.
 - Login accepts `{ username, password }` and returns `{ accessToken, tokenType,
   expiresIn }`. Unknown username and incorrect password share the same `401`.
 - Production JWTs use HS256 and contain `sub`, `role`, `iat`, and `exp`, with
-  an eight-hour default lifetime. Frontend integration with Auth is deferred.
+  an eight-hour default lifetime. Backstage uses this token when Ninjava auth is enabled.
 - The document describes current in-memory backend storage; email, PostgreSQL,
   Redis, and invitation expiry remain pending. Do not treat those as implemented.
 

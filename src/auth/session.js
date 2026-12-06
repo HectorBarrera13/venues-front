@@ -3,6 +3,7 @@ import { decodeJwtPayload } from './jwt.js'
 import { getToken, persistToken } from './token.js'
 import { getMockSession } from './mockAuth.js'
 import { replaceRoute } from '../navigation.js'
+import { isDemoAuth } from './config.js'
 
 function isExpired(payload) {
   const expiresAt = payload[CLAIMS.EXPIRES_AT]
@@ -31,7 +32,7 @@ export function getSession() {
   const token = getToken()
   if (!token) return null
 
-  if (token.startsWith('mock:')) return getMockSession(token)
+  if (isDemoAuth && token.startsWith('mock:')) return getMockSession(token)
 
   const payload = decodeJwtPayload(token)
   if (!payload || isExpired(payload)) return null
@@ -62,4 +63,11 @@ export function goToSignIn() {
   // A server-rejected token must not immediately send login back to Backstage.
   persistToken(null)
   return replaceRoute(SIGN_IN_PATH)
+}
+
+export function rejectSessionOnUnauthorized(response, token, getRequestToken, signal) {
+  if (response.status === 401 && token && !signal?.aborted
+    && token === getRequestToken() && globalThis.window?.location) {
+    goToSignIn()
+  }
 }
