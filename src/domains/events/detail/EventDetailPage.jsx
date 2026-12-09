@@ -14,6 +14,10 @@ export default function EventDetailPage({ eventId }) {
       venuesLoading={detail.venuesLoading}
       venueError={detail.venueError}
       canEdit={detail.canEdit}
+      isOwner={detail.isOwner}
+      locked={detail.locked}
+      scheduling={detail.scheduling}
+      onSchedule={detail.schedule}
       onRetry={detail.retry}
       onRetryVenue={detail.retryVenue}
     />

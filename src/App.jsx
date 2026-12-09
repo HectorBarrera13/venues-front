@@ -62,7 +62,11 @@ function App() {
 
   return (
     <div className="app-shell">
-      <Header isRegisterRoute={isRegisterRoute} />
+      <Header
+        isRegisterRoute={isRegisterRoute}
+        currentPath={currentPath}
+        hideEventsPrimaryCta={currentPath === "/events"}
+      />
       <main className="page-content" key={currentUser.token}>
         {getRouteRole(currentPath) && !hasAccess ? (
           <section className="state-panel state-panel--error" role="alert">
@@ -120,9 +124,9 @@ function App() {
       </main>
       <footer className="site-footer">
         <span className="brand-mark brand-mark--small" aria-hidden="true">
-          V
+          B
         </span>
-        <p>Venues · Encuentra el espacio para tu próximo gran evento.</p>
+        <p>Ticket D-Saster Backstage · Portal de recintos y eventos.</p>
       </footer>
     </div>
   );

@@ -35,6 +35,10 @@ async function loadComponent(name) {
   return (await import(await compileComponent(new URL(`../src/components/${name}.jsx`, import.meta.url)))).default
 }
 
+async function loadDomainComponent(relativePath) {
+  return (await import(await compileComponent(new URL(`../src/domains/${relativePath}.jsx`, import.meta.url)))).default
+}
+
 global.window = { localStorage: { setItem() {}, removeItem() {}, getItem() { return null } } }
 const Header = await loadComponent('Header')
 const VenueCard = await loadComponent('VenueCard')
@@ -42,18 +46,38 @@ const EventRegisterForm = await loadComponent('EventRegisterForm')
 const PartnerRegister = await loadComponent('PartnerRegister')
 const PartnerSignIn = await loadComponent('PartnerSignIn')
 const OrganizerEventList = await loadComponent('OrganizerEventList')
+const EventDetailView = await loadDomainComponent('events/detail/EventDetailView')
+const EventEditForm = await loadDomainComponent('events/edit/EventEditForm')
 const render = (Component, props) => renderToStaticMarkup(createElement(Component, props))
 
-test('event list renders metadata, venue names, pagination and future detail links', () => {
+test('event list renders metadata, venue names, status filter, pagination and detail/edit links', () => {
   const props = {
-    events: [{ id: 'event-a', name: 'Muse Tour', artist: 'Muse', status: 'Scheduled', venue_id: 'venue-a', schedules: [{ id: 'schedule', starts_at: '2099-12-01T20:00:00Z' }] }],
-    venues: [{ id: 'venue-a', name: 'Arena A' }], page: 2, totalPages: 3, totalItems: 25,
+    events: [{
+      id: 'event-a',
+      version: 2,
+      name: 'Muse Tour',
+      artist: 'Muse',
+      status: 'Scheduled',
+      venue_id: 'venue-a',
+      event_starts_at: '2099-12-01T20:00:00Z',
+      sales_window: { starts_at: '2099-10-01T10:00:00Z', ends_at: '2099-12-01T18:00:00Z' },
+      published_at: '2099-09-21T10:00:00Z',
+    }],
+    venues: [{ id: 'venue-a', name: 'Arena A' }],
+    page: 2,
+    totalPages: 3,
+    totalItems: 25,
+    statusFilter: '',
+    onStatusFilterChange() {},
   }
   const html = render(OrganizerEventList, props)
-  for (const text of ['Muse Tour', 'Muse', 'Programado', 'Arena A', 'Página 2 de 3', '25 eventos']) assert.ok(html.includes(text))
+  for (const text of ['Muse Tour', 'Muse', 'Programado', 'Publicado', 'Arena A', 'Página 2 de 3', '25 eventos']) assert.ok(html.includes(text))
   assert.match(html, /dateTime="2099-12-01T20:00:00Z"/)
   assert.match(html, /href="\/events\/event-a"/)
+  assert.match(html, /href="\/events\/event-a\/edit"/)
   assert.match(html, /href="\/events\/register"/)
+  assert.match(html, /Filtrar por estado/)
+  assert.match(html, /aria-pressed="true">Todos/)
   assert.doesNotMatch(html, /disabled=""/)
   const firstPage = render(OrganizerEventList, { ...props, page: 1 })
   assert.match(firstPage, /disabled="">Anterior/)
@@ -61,14 +85,23 @@ test('event list renders metadata, venue names, pagination and future detail lin
   assert.match(lastPage, /disabled="">Siguiente/)
 })
 
-test('list handles loading, failure, empty and missing venue states independently', () => {
+test('list handles loading, failure, empty, unassigned venue and missing venue states independently', () => {
   assert.match(render(OrganizerEventList, { loading: true }), /Cargando eventos/)
   assert.match(render(OrganizerEventList, { error: 'Offline' }), /Reintentar/)
   assert.match(render(OrganizerEventList), /Aún no tienes eventos/)
-  const props = { events: [{ id: 'event-a', name: 'Concert', status: 'Scheduled', venue_id: 'missing', schedules: [] }], venueError: 'Catálogo no disponible' }
+  const props = {
+    events: [
+      { id: 'event-a', version: 1, name: 'Concert', status: 'Scheduled', venue_id: 'missing', event_starts_at: null },
+      { id: 'event-b', version: 1, name: 'Draft Show', status: 'Draft', venue_id: null, event_starts_at: null },
+    ],
+    venueError: 'Catálogo no disponible',
+  }
   const html = render(OrganizerEventList, props)
   assert.match(html, /Concert/)
+  assert.match(html, /Draft Show/)
+  assert.match(html, /Borrador/)
   assert.match(html, /Recinto no disponible/)
+  assert.match(html, /Recinto por asignar/)
   assert.match(html, /Fecha por confirmar/)
   assert.match(html, /Reintentar recintos/)
   assert.doesNotMatch(html, /No pudimos cargar tus eventos/)
@@ -112,26 +145,124 @@ test('header follows the active role and hides owner actions from organizers', (
   persistToken(null)
 })
 
-test('event form shows the complete supplied venue catalogue and handles unavailable states', () => {
+test('event draft form renders C1 show detail fields without identity inputs and shows draft confirmation', () => {
   const props = {
-    catalogue: { venues: [{ id: 'venue-a', name: 'Arena A', ownerId: 'owner-a' }, { id: 'venue-b', name: 'Arena B', ownerId: 'owner-b' }], loading: false, error: '' },
     submission: { pending: false, fields: {}, error: '', confirmation: null },
-    onSubmit() {}, onReload() {},
+    onSubmit() {},
   }
   const html = render(EventRegisterForm, props)
-  assert.match(html, /Arena A/)
-  assert.match(html, /Arena B/)
+  for (const field of ['name', 'artist', 'tour', 'event_starts_at', 'doors_open_at', 'description', 'poster_url']) {
+    assert.match(html, new RegExp(`name="${field}"`))
+  }
   assert.match(html, /datetime-local/)
-  assert.doesNotMatch(html, /name="organizer_id"|name="role"/)
-  assert.match(render(EventRegisterForm, { ...props, catalogue: { venues: [], loading: true, error: '' } }), /Cargando recintos/)
-  assert.match(render(EventRegisterForm, { ...props, catalogue: { venues: [], loading: false, error: 'Catálogo no disponible' } }), /Reintentar catálogo/)
-  assert.match(render(EventRegisterForm, { ...props, catalogue: { venues: [], loading: false, error: '' } }), /Aún no hay recintos/)
-  assert.match(render(EventRegisterForm, { ...props, submission: { ...props.submission, pending: true } }), /Registrando/)
-  const confirmed = render(EventRegisterForm, { ...props, submission: { ...props.submission, confirmation: { name: 'Stored event', artist: 'Muse', date: '2099-12-01T20:00:00Z', venue_id: 'venue-b' } } })
-  assert.match(confirmed, /Evento registrado/)
-  assert.match(confirmed, /Stored event/)
-  assert.match(confirmed, /Arena B/)
+  assert.doesNotMatch(html, /name="organizer_id"|name="role"|name="venue_id"/)
+  assert.match(render(EventRegisterForm, { ...props, submission: { ...props.submission, pending: true } }), /Creando borrador/)
+  const confirmed = render(EventRegisterForm, {
+    ...props,
+    submission: {
+      ...props.submission,
+      confirmation: {
+        id: 'event-123',
+        version: 1,
+        status: 'Draft',
+        name: 'Stored draft',
+        artist: 'Muse',
+        event_starts_at: '2099-12-01T20:00:00Z',
+      },
+    },
+  })
+  assert.match(confirmed, /Borrador de evento creado/)
+  assert.match(confirmed, /Stored draft/)
+  assert.match(confirmed, /href="\/events\/event-123\/edit"/)
   assert.doesNotMatch(confirmed, /<form/)
+})
+
+test('event detail and edit workspace render v0.2.0 zones, sales window, checklist and locked state', () => {
+  const draftEvent = {
+    id: 'event-draft',
+    version: 2,
+    status: 'Draft',
+    organizer_id: 'org-1',
+    name: 'Fuerza Regida - Merida',
+    artist: 'Fuerza Regida',
+    tour: 'Pero No Te Enamores Tour',
+    support_acts: ['Grupo Frontera'],
+    event_starts_at: '2099-12-20T03:00:00Z',
+    doors_open_at: '2099-12-20T01:00:00Z',
+    description: 'One night only.',
+    poster_url: 'https://cdn.example.com/poster.jpg',
+    venue_id: 'venue-a',
+    venue_map_version: 2,
+    currency: 'USD',
+    zones: [{ venue_zone_id: 'z-pit', name: 'Pit', price: 65000 }],
+    sales_window: { starts_at: '2099-12-01T16:00:00Z', ends_at: '2099-12-19T23:00:00Z' },
+    published_at: null,
+  }
+
+  const detailHtml = render(EventDetailView, {
+    event: draftEvent,
+    venue: { id: 'venue-a', name: 'Foro Sol', city: 'Mérida', country: 'MX' },
+    canEdit: true,
+    isOwner: true,
+    onSchedule() {},
+  })
+  for (const text of ['Fuerza Regida - Merida', 'Pero No Te Enamores Tour', 'Grupo Frontera', 'Pit', '$65.00 USD', 'Programar evento', 'Configurar evento']) {
+    assert.ok(detailHtml.includes(text), `expected detail HTML to include "${text}"`)
+  }
+
+  const lockedHtml = render(EventDetailView, {
+    event: {
+      ...draftEvent,
+      status: 'Scheduled',
+      sales_window: { starts_at: '2020-01-01T00:00:00Z', ends_at: '2099-12-19T23:00:00Z' },
+      published_at: '2019-12-20T00:00:00Z',
+    },
+    venue: { id: 'venue-a', name: 'Foro Sol' },
+    canEdit: false,
+    isOwner: true,
+    locked: true,
+  })
+  assert.match(lockedHtml, /Bloqueado/)
+  assert.match(lockedHtml, /Publicado/)
+  assert.doesNotMatch(lockedHtml, /Editar evento|Configurar evento/)
+
+  const editHtml = render(EventEditForm, {
+    eventId: draftEvent.id,
+    event: draftEvent,
+    locked: false,
+    detailsForm: {
+      name: draftEvent.name,
+      artist: draftEvent.artist,
+      tour: draftEvent.tour,
+      support_acts: draftEvent.support_acts,
+      event_starts_at: '2099-12-20T03:00',
+      doors_open_at: '2099-12-20T01:00',
+      description: draftEvent.description,
+      poster_url: draftEvent.poster_url,
+    },
+    detailsSubmission: { pending: false, error: '', fields: {}, successMessage: '' },
+    catalogue: { venues: [{ id: 'venue-a', name: 'Foro Sol' }], loading: false, error: '' },
+    selectedVenueId: 'venue-a',
+    mapState: { version: 2, loading: false, error: '' },
+    zoneRows: [{ venue_zone_id: 'z-pit', name: 'Pit', priceInput: '65.00' }],
+    venueSubmission: { pending: false, error: '', fields: {}, successMessage: '' },
+    salesForm: { starts_at: '2099-12-01T16:00', ends_at: '2099-12-19T23:00' },
+    salesSubmission: { pending: false, error: '', fields: {}, successMessage: '' },
+    scheduleSubmission: { pending: false, error: '', successMessage: '' },
+    onChangeDetailsField() {},
+    onSelectVenue() {},
+    onChangeZonePrice() {},
+    onChangeSalesField() {},
+    onReloadCatalogue() {},
+    onReloadMap() {},
+    onSubmitDetails() {},
+    onSubmitVenue() {},
+    onSubmitSalesWindow() {},
+    onSubmitSchedule() {},
+  })
+  for (const text of ['1. Detalles del espectáculo', '2. Recinto y precios por zona (USD)', '3. Ventana de venta', 'Pit', 'Programar evento']) {
+    assert.ok(editHtml.includes(text), `expected edit HTML to include "${text}"`)
+  }
 })
 
 test('actual venue cards show mutation controls only to their current owner', () => {

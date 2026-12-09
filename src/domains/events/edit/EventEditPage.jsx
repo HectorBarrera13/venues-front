@@ -3,25 +3,54 @@ import EventEditForm from './EventEditForm.jsx'
 
 export default function EventEditPage({ eventId }) {
   const {
-    form,
+    event,
+    detailsForm,
+    detailsSubmission,
+    detailsDirty,
     catalogue,
-    submission,
+    selectedVenueId,
+    mapState,
+    mapUpgraded,
+    zoneRows,
+    venueSubmission,
+    venueDirty,
+    salesForm,
+    salesSubmission,
+    salesDirty,
+    hasUnsavedChanges,
+    scheduleSubmission,
     initialLoading,
     eventError,
     eventStatus,
     isForbidden,
     allowed,
-    updateField,
+    locked,
+    retryLoad,
+    updateDetailsField,
+    selectVenue,
+    updateZonePrice,
+    updateSalesField,
     reloadCatalogue,
-    submit,
+    reloadMap,
+    submitDetails,
+    submitVenue,
+    submitSalesWindow,
+    submitSchedule,
   } = useEventEdit(eventId)
 
   if (initialLoading) {
     return (
-      <section className="state-panel" role="status">
-        <div className="state-panel-inner">
-          <h2>Cargando evento…</h2>
-          <p>Obteniendo los datos del evento para su edición.</p>
+      <section className="event-edit-workspace" aria-busy="true" role="status">
+        <p className="sr-only">Cargando evento para edición…</p>
+        <div className="skeleton-card">
+          <div className="skeleton-line skeleton-line--short" />
+          <div className="skeleton-line skeleton-line--title" />
+          <div className="skeleton-line" />
+        </div>
+        <div className="skeleton-card">
+          <div className="skeleton-line skeleton-line--title" />
+          <div className="skeleton-line" />
+          <div className="skeleton-line" />
         </div>
       </section>
     )
@@ -62,6 +91,9 @@ export default function EventEditPage({ eventId }) {
           <h1>No pudimos cargar el evento</h1>
           <p>{eventError}</p>
           <div className="state-panel-actions">
+            <button type="button" className="primary-button" onClick={retryLoad}>
+              Reintentar
+            </button>
             <a className="secondary-button" href="/events">
               Volver a mis eventos
             </a>
@@ -74,12 +106,33 @@ export default function EventEditPage({ eventId }) {
   return (
     <EventEditForm
       eventId={eventId}
-      form={form}
+      event={event}
+      locked={locked}
+      detailsForm={detailsForm}
+      detailsSubmission={detailsSubmission}
+      detailsDirty={detailsDirty}
       catalogue={catalogue}
-      submission={submission}
-      onChangeField={updateField}
-      onSubmit={submit}
+      selectedVenueId={selectedVenueId}
+      mapState={mapState}
+      mapUpgraded={mapUpgraded}
+      zoneRows={zoneRows}
+      venueSubmission={venueSubmission}
+      venueDirty={venueDirty}
+      salesForm={salesForm}
+      salesSubmission={salesSubmission}
+      salesDirty={salesDirty}
+      hasUnsavedChanges={hasUnsavedChanges}
+      scheduleSubmission={scheduleSubmission}
+      onChangeDetailsField={updateDetailsField}
+      onSelectVenue={selectVenue}
+      onChangeZonePrice={updateZonePrice}
+      onChangeSalesField={updateSalesField}
       onReloadCatalogue={reloadCatalogue}
+      onReloadMap={reloadMap}
+      onSubmitDetails={submitDetails}
+      onSubmitVenue={submitVenue}
+      onSubmitSalesWindow={submitSalesWindow}
+      onSubmitSchedule={submitSchedule}
     />
   )
 }
