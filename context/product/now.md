@@ -101,13 +101,14 @@ Search is owned by Error200; Booking by Sap-atitos. Their repositories/contracts
 
 ## Current implementation and gaps
 
-Reviewed Events backend: `dsaster-event-management` (`feat_T-149_event_update_patch` + `fix_T-151_venue_client_integration`) and live Venue backend: `HectorBarrera13/venues`.
+Reviewed Events backend: `dsaster-event-management` `v0.2.0` (`10ef54c`) and live Venue backend: `HectorBarrera13/venues`.
 
-- POST registration, listing, detail retrieval, and ownership-protected PATCH updates are implemented and verified end-to-end against PostgreSQL and live `venue-service`.
-- Registration and updates attribute or enforce `organizer_id` strictly from `Bearer mock:<partner-uuid>` and reject non-organizers/non-owners (`403`); there is no request-body identity fallback.
-- Real venue validation works with `MOCK_VENUE_SERVICE=false`, `VENUE_SERVICE_URL`, and `VENUE_SERVICE_TOKEN` against `GET /venues/{id}`. Note that `GET /venues` exposes only venues with `latestMapVersion >= 1`.
-- Name search and synchronization to Search are not implemented in the inspected Events code.
-- Live Backstage sessions use the Ninjava HS256 JWT for Venues and Events. Deploy Events with `MOCK_AUTH=false`. The previous `VITE_DEV_TOKEN` compatibility path remains available in frontend demo mode.
+- Backstage is updated to the `dsaster-event-management` `v0.2.0` C1–C6 contract:
+  - Draft creation (`POST /api/v1/events` with `Idempotency-Key` UUID header and show details).
+  - Organizer event listing (`GET /api/v1/events/mine` with `status` filter and pagination).
+  - Full `EventDto` detail view (`/events/{id}`) with zone USD pricing (thousandths), sales window, publication/lock badges, and C4 scheduling checklist.
+  - Multi-section edit workspace (`/events/{id}/edit`) supporting `PATCH /api/v1/events/{id}`, `PUT /api/v1/events/{id}/venue` (loading live seat-map zones via `VenueApiClient.getMap`), `PUT /api/v1/events/{id}/sales-window`, and `POST /api/v1/events/{id}/schedule`, plus `409 Conflict` lock handling once sales open.
+- Live Backstage sessions use the Ninjava HS256 JWT for Venues and Events; Event Service `v0.2.0` accepts only verified HS256 tokens (mock tokens were removed on the backend). The previous `VITE_DEV_TOKEN` compatibility path remains available in frontend demo mode.
 
 ## Explicitly excluded
 

@@ -11,7 +11,7 @@ The `venues-front` application is the partner-facing client for the **Venues and
 - Enables Venue Owners to register physical spaces, maintain metadata, edit venue profiles, and select geographical coordinates on an interactive map.
 - Consumes the venue catalogue and registration endpoints exposed by `venue-service` (Team SubAgentes).
 
-- Consumes event registration and organizer listing from `dsaster-event-management` (Team Aura); detail and updating integration remains pending.
+- Consumes event drafting, listing (`/api/v1/events/mine`), detail, show-detail editing, venue/zone pricing, sales window configuration, and scheduling from `dsaster-event-management` (Team Aura, `v0.2.0`).
 - Uses Ninjava for partner registration and login, with a separate demo mode for local development. See [active requirements](../context/product/now.md).
 
 ### Layer Responsibilities
@@ -43,14 +43,10 @@ validates the token. In demo mode, Events uses the organizer fixture credential,
 and Venue uses the supplied development JWT when available. The two modes use
 separate session storage keys.
 
-- Registration collects name, artist, date, and a venue from **all registered venues**, refreshed when the form opens. Do not use the owner-filtered “Mis recintos” list.
-- Submit to `POST /api/v1/events` and show the returned confirmation. Events requires UUID references, snake_case fields, and a future RFC 3339 timestamp. The form collects local date/time, displays the browser timezone, and converts to UTC.
-- Event reads return dates in `schedules` and only a `venue_id`; resolve venue name/location from the catalogue when needed.
-- Organizer listing uses `useOrganizerEvents` and a presentational `OrganizerEventList`. Events and Venue catalogue requests run independently with cancellation and session/request keys. Unavailable venue metadata does not prevent listing events. Page-size changes reset pagination, and no previous-session rows are shown during loading.
-- The Events backend derives organizer identity from the bearer credential. Identity is absent from registration form inputs and request bodies.
-- Configure separate service URLs or gateway routes. Real venue validation requires disabling the Events permissive venue mock and verifying its Venue API path.
+- Draft registration (`/events/register`) submits `POST /api/v1/events` with an `Idempotency-Key` UUID header and show details (`name` required; `artist`, `tour`, `support_acts`, `event_starts_at`, `doors_open_at`, `description`, `poster_url` optional), then links directly to `/events/{id}/edit`.
+- Organizer listing (`/events`) calls `GET /api/v1/events/mine` with pagination and optional `status` filter (`Draft` | `Scheduled`), resolving venue names independently from `VenueApiClient.getVenues()`.
+- Event detail (`/events/{id}`) renders `EventDto` (`event_starts_at`, `doors_open_at`, `zones` with USD thousandths pricing, `sales_window`, `published_at`, lock status) and exposes `POST /api/v1/events/{id}/schedule` with a live C4 readiness checklist for drafts.
+- Event edit workspace (`/events/{id}/edit`) separates show details (`PATCH /api/v1/events/{id}`), venue & seat-map zone pricing (`PUT /api/v1/events/{id}/venue`, loading map zones via `VenueApiClient.getMap(venueId)`), sales window (`PUT /api/v1/events/{id}/sales-window`), and scheduling (`POST /api/v1/events/{id}/schedule`), enforcing read-only mode once sales open (`409 Conflict`).
+- The Events backend derives organizer identity strictly from the verified HS256 bearer token. Identity is absent from all form inputs and request bodies.
 
-Seat maps, pricing, on-sale scheduling, deletion, media, and analytics are outside
-this implementation. Event updating is in the agreed CRU scope and remains pending.
-Public name search and ticket issuance belong to Search and Booking; their contracts
-have not been inspected here.
+Event deletion and public fan search/ticket purchasing remain outside this partner portal; Search and Booking own those surfaces.

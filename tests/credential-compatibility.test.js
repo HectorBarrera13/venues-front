@@ -97,7 +97,20 @@ test('live Venue and Events clients use the session JWT and preserve request con
   const requests = []
   context.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push({ url, options })
-    if (url.includes('/api/v1/events')) return Response.json({ id: 'event', name: 'Concert', date: '2099-12-01T20:00:00Z', venue_id: 'venue' }, { status: 201 })
+    if (url.includes('/api/v1/events')) {
+      return Response.json({
+        id: 'event',
+        version: 1,
+        status: 'Draft',
+        organizer_id: 'organizer',
+        name: 'Concert',
+        artist: 'Artist',
+        support_acts: [],
+        event_starts_at: '2099-12-01T20:00:00Z',
+        venue_id: null,
+        zones: [],
+      }, { status: 201 })
+    }
     if (options.method === 'POST') return Response.json({ id: 'venue', ownerId: 'original-venue-owner' }, { status: 201 })
     return Response.json({
       data: [{ id: 'venue', ownerId: 'original-venue-owner' }],
@@ -111,7 +124,7 @@ test('live Venue and Events clients use the session JWT and preserve request con
   })
   const organizerJwt = jwt('organizer', 'ORGANIZER')
   persistToken(organizerJwt)
-  await new EventsApiClient('http://events.example').createEvent({ name: 'Concert', artist: 'Artist', date: '2099-12-01T20:00:00Z', venue_id: 'venue' })
+  await new EventsApiClient('http://events.example').createEvent({ name: 'Concert', artist: 'Artist', event_starts_at: '2099-12-01T20:00:00Z' })
   await venues.getVenues()
   assert.equal(requests[0].url, 'http://venue.example/venues?page=1&limit=100')
   assert.equal(requests[0].options.headers.Authorization, `Bearer ${venueJwt}`)

@@ -10,29 +10,33 @@ const venueId = '99999999-8888-7777-6666-555555555555'
 
 const sampleEventDto = {
   id: eventId,
+  version: 4,
+  status: 'Scheduled',
   organizer_id: organizerId,
-  venue_id: venueId,
   name: 'Festival de Verano',
   artist: 'Banda Invitada',
+  tour: 'Gira Nacional',
+  support_acts: ['Telonero 1'],
+  event_starts_at: '2099-08-20T20:00:00Z',
+  doors_open_at: '2099-08-20T18:00:00Z',
   description: 'Concierto al aire libre',
-  event_type: 'Concert',
-  age_policy: 'All ages',
-  status: 'Scheduled',
-  schedules: [
-    {
-      id: 'sched-1',
-      starts_at: '2099-08-20T20:00:00Z',
-      ends_at: null,
-    },
+  poster_url: 'https://cdn.example.com/poster.jpg',
+  venue_id: venueId,
+  venue_map_version: 2,
+  currency: 'USD',
+  zones: [
+    { venue_zone_id: 'z-pit', name: 'Pit', price: 65000 },
   ],
-  pricing_tiers: [],
-  sales: [],
-  media: [],
+  sales_window: {
+    starts_at: '2099-07-01T16:00:00Z',
+    ends_at: '2099-08-20T18:00:00Z',
+  },
+  published_at: null,
   created_at: '2026-04-01T12:00:00Z',
   updated_at: '2026-04-01T12:00:00Z',
 }
 
-test('getEvent requests by ID with authorization header and returns full event detail', async (context) => {
+test('getEvent requests by ID with authorization header and returns full EventDto (including drafts with null venue)', async (context) => {
   const token = partnerJwt()
   setToken(token)
 
@@ -44,8 +48,21 @@ test('getEvent requests by ID with authorization header and returns full event d
   })
 
   const client = new EventsApiClient('http://events.example')
-  const result = await client.getEvent(eventId)
-  assert.deepEqual(result, sampleEventDto)
+  assert.deepEqual(await client.getEvent(eventId), sampleEventDto)
+
+  const draftDto = {
+    ...sampleEventDto,
+    version: 1,
+    status: 'Draft',
+    artist: null,
+    event_starts_at: null,
+    venue_id: null,
+    venue_map_version: null,
+    zones: [],
+    sales_window: null,
+  }
+  context.mock.method(globalThis, 'fetch', async () => Response.json(draftDto, { status: 200 }))
+  assert.deepEqual(await client.getEvent(eventId), draftDto)
 
   setToken(null)
 })
@@ -108,8 +125,9 @@ test('getEvent rejects incomplete or malformed response payloads', async (contex
     {},
     { id: eventId },
     { ...sampleEventDto, organizer_id: null },
-    { ...sampleEventDto, venue_id: undefined },
-    { ...sampleEventDto, schedules: 'not-an-array' },
+    { ...sampleEventDto, zones: 'not-an-array' },
+    { ...sampleEventDto, support_acts: 'not-an-array' },
+    { ...sampleEventDto, status: 'Invalid' },
   ]) {
     context.mock.method(globalThis, 'fetch', async () => Response.json(badPayload))
     await assert.rejects(
@@ -117,6 +135,32 @@ test('getEvent rejects incomplete or malformed response payloads', async (contex
       (error) => error.message.includes('inesperado'),
     )
   }
+})
+
+test('scheduleEvent sends POST /api/v1/events/{id}/schedule and returns updated EventDto', async (context) => {
+  const token = partnerJwt()
+  setToken(token)
+
+  context.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, `http://events.example/api/v1/events/${eventId}/schedule`)
+    assert.equal(options.method, 'POST')
+    assert.equal(options.headers.Authorization, `Bearer ${token}`)
+    assert.equal(options.body, undefined)
+    return Response.json(sampleEventDto, { status: 200 })
+  })
+
+  const client = new EventsApiClient('http://events.example')
+  assert.deepEqual(await client.scheduleEvent(eventId), sampleEventDto)
+
+  context.mock.method(globalThis, 'fetch', async () => (
+    Response.json({ error: 'every zone needs a price' }, { status: 422 })
+  ))
+  await assert.rejects(
+    client.scheduleEvent(eventId),
+    (error) => error.status === 422 && error.message === 'every zone needs a price',
+  )
+
+  setToken(null)
 })
 
 test('getEvent handles network failure and propagates cancellation', async (context) => {

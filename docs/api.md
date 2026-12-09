@@ -8,8 +8,8 @@ The shared frontend integrates with `venue-service` and `dsaster-event-managemen
 
 - OpenAPI Specification: Maintained in the `venue-service` repository and published as `openapi.yml` with backend releases.
 
-- Events Specification: `openapi.yml` in [dsaster-event-management](https://github.com/hjanssena/dsaster-event-management), generated with `cargo run --bin generate_openapi`. Contracts below were inspected on local `testing` at `10fba4d`, including its OpenAPI working-tree updates.
-- Backstage uses the Ninjava access token by default. Demo auth is available on the Vite development server with `VITE_AUTH_MODE=mock`.
+- Events Specification: `openapi.yml` and `docs/event-propagation/contract-event-service.md` in [dsaster-event-management](https://github.com/hjanssena/dsaster-event-management) (`v0.2.0`, `10ef54c`), generated with `cargo run --bin generate_openapi`.
+- Backstage uses the Ninjava access token by default. Demo auth is available on the Vite development server with `VITE_AUTH_MODE=mock` (note: Event Service `v0.2.0` accepts only verified HS256 JWTs and no longer accepts mock tokens).
 
 ---
 
@@ -124,11 +124,11 @@ Registers a new physical venue under the authenticated partner (`latestMapVersio
 
 ---
 
-### 3. Register Event
+### 3. Create Event Draft (C1)
 
 - Method: `POST`
-- Path: `/api/v1/events` (runtime alias: `/events`)
-- Headers: `Content-Type: application/json`, `Accept: application/json`, `Authorization: Bearer <accessToken>`. The Events development verifier accepts `mock:<partner-uuid>` in demo mode.
+- Path: `/api/v1/events`
+- Headers: `Content-Type: application/json`, `Accept: application/json`, `Authorization: Bearer <accessToken>`, `Idempotency-Key: <uuid>` (required).
 
 #### Request Body
 
@@ -136,67 +136,74 @@ Registers a new physical venue under the authenticated partner (`latestMapVersio
 {
   "name": "Muse World Tour",
   "artist": "Muse",
-  "date": "2027-12-01T02:00:00Z",
-  "venue_id": "11111111-1111-4111-8111-111111111111"
+  "tour": "Will of the People",
+  "support_acts": ["Royal Blood"],
+  "event_starts_at": "2027-12-01T02:00:00Z",
+  "doors_open_at": "2027-12-01T00:00:00Z",
+  "description": "One night only.",
+  "poster_url": "https://cdn.example.com/posters/muse.jpg"
 }
 ```
 
-Name and artist must be nonblank; date must be a future RFC 3339 timestamp; venue must be a UUID (`venueId` is also accepted). Optional fields are `description`, `terms`, `event_type` (default `Concert`), and `age_policy` (default `All ages`).
-
-The backend resolves the organizer from the bearer token and requires the organizer
-role. It has no request-body identity fallback. The frontend submits only name,
-artist, UTC date/time, and venue ID.
+Only `name` is required (1–200 chars). Optional fields: `artist` (1–200), `tour` (1–200), `support_acts` (up to 20 entries, 1–200 chars each), `event_starts_at` (RFC 3339 with offset), `doors_open_at` (RFC 3339 with offset, `<= event_starts_at`), `description` (1–5000), and `poster_url` (absolute `https://` URL, max 2048). Unknown or server-owned fields return `400`.
 
 #### Responses
 
-- `201 Created`: Event and schedule are stored atomically. Confirmation includes `id`, `message`, `name`, `artist`, `date`, `venue_id`, `status` (`Scheduled`), and `created_at`.
-- `400 Bad Request`: Blank name/artist or a non-future date, with `{ "error": "..." }`.
-- `401 Unauthorized`: Missing/invalid token or an unknown partner.
-- `403 Forbidden`: Authenticated partner is not an organizer.
-- `422 Unprocessable Entity`: Venue is nonexistent/invalid (or payload extraction fails).
-- `500 Internal Server Error`: Server/database failure.
+- `201 Created`: Returns the full `EventDto` with `status: "Draft"` and `version: 1` (or replays the first response when the same `Idempotency-Key` and body are retried).
+- `400 Bad Request`: Missing/invalid `Idempotency-Key`, malformed JSON, or unknown/server-owned field.
+- `401 Unauthorized`: Missing, invalid, or expired HS256 JWT.
+- `403 Forbidden`: Partner role is not `ORGANIZER`.
+- `422 Unprocessable Entity`: Field limit violation, timestamp without offset, `doors_open_at > event_starts_at`, or `Idempotency-Key` reused with a different body.
+- `503 Service Unavailable`: Timeout or database unavailable (carries `Retry-After`).
 
-Missing fields or malformed date/UUID values are rejected by Axum extraction; their response format needs alignment with the documented JSON errors. The PRD requires a valid calendar date, so the additional future-timestamp restriction also needs alignment.
-
-### 4. List Events
+### 4. List Organizer's Own Events
 
 - Method: `GET`
-- Path: `/api/v1/events` (runtime alias: `/events`)
-- Query: `page` (default 1), `per_page` (default 10, clamped to 1–100), `status`, `venue_id`, `organizer_id`, `id`.
-- Response: `200` with `{ "items": [], "page": 1, "per_page": 10, "total_items": 0, "total_pages": 0 }` for an empty catalogue.
+- Path: `/api/v1/events/mine`
+- Headers: `Accept: application/json`, `Authorization: Bearer <accessToken>`
+- Query: `page` (default 1), `per_page` (default 10, clamped to 1–100), optional `status` (`Draft` or `Scheduled`).
+- Response: `200` with `{ "items": [MyEventSummaryDto], "page", "per_page", "total_items", "total_pages" }`, ordered by `updated_at` descending.
 
-Items contain `id`, `organizer_id`, `venue_id`, `name`, `event_type`, `status`, nullable `artist`, `schedules`, and nullable `min_price`. Filters combine and results are ordered by creation time descending. This endpoint does not support name search.
-
-`EventsApiClient.getEvents()` always supplies the current organizer filter for the
-management view and validates pagination and response ownership before display.
-It does not issue an unfiltered request when organizer identity is missing. The
-backend endpoint remains public; frontend filtering is not server authorization.
+Each item contains `id`, `version`, `status`, `name`, nullable `artist`, `event_starts_at`, `venue_id`, `poster_url`, `sales_window`, `published_at`, and `updated_at`. Public `GET /api/v1/events` returns upcoming published events only and is not used by the organizer dashboard.
 
 ### 5. Event Details
 
 - Method: `GET`
-- Path: `/api/v1/events/{id}` (runtime alias: `/events/{id}`)
-- Responses: `200` with full event details; `404` for an unknown UUID; malformed UUIDs are rejected; `500` for server failures.
+- Path: `/api/v1/events/{id}`
+- Headers: `Accept: application/json`, `Authorization: Bearer <accessToken>`
+- Responses: `200` with `EventDto`; `400` malformed UUID; `404` unknown event or unpublished event not owned by caller; `503` temporary unavailability.
 
-Details include metadata and arrays of `schedules`, `pricing_tiers`, `sales`, and `media`. Dates are UTC timestamps, prices are decimal strings, and fields use snake_case. Venue name/location are not included; resolve them through the Venue catalogue. Pricing, sales windows, and media are outside the MVP.
+`EventDto` includes `id`, `version`, `status`, `organizer_id`, `name`, `artist`, `tour`, `support_acts`, `event_starts_at`, `doors_open_at`, `description`, `poster_url`, `venue_id`, `venue_map_version`, `currency` (`"USD"`), `zones` (`[{ venue_zone_id, name, price }]` where `price` is integer thousandths of USD), `sales_window` (`{ starts_at, ends_at }`), `published_at`, `created_at`, and `updated_at`.
 
-### 6. Update Event
+### 6. Update Show Details (C1)
 
 - Method: `PATCH`
-- Path: `/api/v1/events/{id}` (runtime alias: `/events/{id}`)
-- Headers: `Content-Type: application/json`, `Accept: application/json`, `Authorization: Bearer <accessToken>` (`mock:<organizer-uuid>` in demo mode).
-- Body: Optional subset of `name`, `artist`, `date` (future RFC 3339 timestamp), `schedule_id` (required only when the event has multiple schedules), and `venue_id` (`venueId` alias accepted). Server-owned fields (`id`, `organizer_id`, `status`, `created_at`, `updated_at`, `version`, `published_at`) and unknown fields return `400`.
-- Responses:
-  - `200 OK`: Updated `EventResponseDto` persisted atomically with refreshed `updated_at`.
-  - `400 Bad Request`: Empty payload, invalid/blank text, non-future `date`, server-owned/unknown field, or missing `schedule_id` for multi-schedule events.
-  - `401 Unauthorized`: Missing, malformed, or unknown partner bearer token.
-  - `403 Forbidden`: Partner is not an organizer or does not own the event.
-  - `404 Not Found`: Event does not exist.
-  - `422 Unprocessable Entity`: Changed `venue_id` rejected by Venue Service or `schedule_id` does not belong to the event.
-  - `500 Internal Server Error`: Persistence or upstream Venue Service error.
+- Path: `/api/v1/events/{id}`
+- Body: Non-empty subset of `name`, `artist`, `tour`, `support_acts`, `event_starts_at`, `doors_open_at`, `description`, `poster_url`. Omitted fields remain unchanged; `null` clears optional fields.
+- Responses: `200 OK` (`EventDto`), `400`, `401`, `403`, `404`, `409 Conflict` (locked once `Scheduled` and `sales_window.starts_at <= now`), `422` (validation failure, clearing `artist`/`event_starts_at` on `Scheduled`, or `event_starts_at < sales_window.ends_at`), `503`.
 
-> [!NOTE]
-> Events defaults to permissive venue mocking (`MOCK_VENUE_SERVICE=true`). With `MOCK_VENUE_SERVICE=false` and `VENUE_SERVICE_URL` configured, `HttpVenueClient` queries `GET /venues/{id}` with an optional `VENUE_SERVICE_TOKEN` bearer JWT. See [the live integration verification runbook](integration-verification.md). Search synchronization and ticket issuance remain separate Search/Booking dependencies.
+### 7. Set Venue & Zone Prices (C2)
+
+- Method: `PUT`
+- Path: `/api/v1/events/{id}/venue`
+- Body: `{ "venue_id": "<uuid>", "zones": [{ "venue_zone_id": "<zone-id>", "price": 65000 }] }` where `price` is a positive integer in thousandths of USD (`65000` = `$65.00`). Zone `name` must never be sent.
+- Responses: `200 OK` (`EventDto` snapshotted against the venue's latest seat map), `400`, `401`, `403`, `404`, `409`, `422` (price `<= 0`, unknown venue, venue without seat map, unknown zone, or unpriced zone on `Scheduled` event), `503`.
+
+### 8. Set Sales Window (C3)
+
+- Method: `PUT`
+- Path: `/api/v1/events/{id}/sales-window`
+- Body: `{ "starts_at": "<rfc3339-with-offset>", "ends_at": "<rfc3339-with-offset>" }`
+- Rule: Requires `event_starts_at` set first and `now < starts_at < ends_at <= event_starts_at`.
+- Responses: `200 OK` (`EventDto`), `400`, `401`, `403`, `404`, `409`, `422`, `503`.
+
+### 9. Schedule Event (C4)
+
+- Method: `POST`
+- Path: `/api/v1/events/{id}/schedule`
+- Body: None.
+- Transitions `Draft` → `Scheduled` (and publishes immediately when within `EVENT_VISIBILITY_LEAD_DAYS`) once `artist`, `event_starts_at`, `venue_id`, venue zones, prices for every zone, and a future `sales_window` are set.
+- Responses: `200 OK` (`EventDto`), `400`, `401`, `403`, `404`, `409` (already scheduled and sales opened), `422` (first missing prerequisite in `error`), `503`.
 
 ---
 
